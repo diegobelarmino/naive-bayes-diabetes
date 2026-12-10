@@ -72,6 +72,10 @@ class TestTaxaPorFaixa:
         assert len(tabela) > 3
         assert tabela["pacientes"].max() > 0
 
+    def test_largura_invalida(self, base):
+        with pytest.raises(ValueError):
+            taxa_por_faixa(base, "glicemia", largura=0)
+
 
 class TestParesFrequentes:
     def test_limite_e_ordenacao(self, base):

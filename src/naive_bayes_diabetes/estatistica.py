@@ -104,6 +104,8 @@ def bootstrap_diferenca(
     """
     if metrica not in METRICAS_PADRAO:
         raise ValueError(f"Métrica desconhecida: {metrica}")
+    if n_boot < 50:
+        raise ValueError("Use pelo menos 50 reamostragens.")
 
     y = base["diabetes"].to_numpy()
     prob_a = np.asarray(probabilidade_a, dtype=float)

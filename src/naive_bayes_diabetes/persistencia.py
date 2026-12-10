@@ -35,6 +35,15 @@ def salvar_modelo(
         "classes": [int(classe) for classe in modelo.classes_],
         "limiar": float(limiar),
         "sensibilidade_alvo": float(sensibilidade_alvo),
+        "validacao": {
+            "esquema": "StratifiedGroupKFold",
+            "folds": 5,
+            "agrupamento": "glicemia + pressao_arterial",
+            "observacao": (
+                "Métricas out-of-fold; o limiar é escolhido para sensibilidade mínima "
+                "e deve ser recalibrado em outra amostra."
+            ),
+        },
         "metricas_out_of_fold": {
             chave: (int(valor) if chave in {"tn", "fp", "fn", "tp"} else float(valor))
             for chave, valor in avaliacao.items()
@@ -50,6 +59,12 @@ def salvar_modelo(
             for variavel, linha in parametros.iterrows()
         },
         "dataset": resumo_duplicatas(base),
+        "limitacoes": [
+            "Base sintética, pequena e com 150 medições distintas.",
+            "820 linhas idênticas e 25 pares com rótulos conflitantes.",
+            "O sinal está concentrado na pressão arterial.",
+            "O limiar precisa ser recalibrado em outra amostra.",
+        ],
         "aviso": (
             "Modelo educacional treinado em 995 registros sintéticos do desafio. "
             "Não é dispositivo médico: não substitui exame clínico nem laudo. "

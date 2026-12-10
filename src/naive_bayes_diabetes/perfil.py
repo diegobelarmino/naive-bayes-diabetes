@@ -57,6 +57,8 @@ def correlacoes(base: pd.DataFrame) -> pd.Series:
 
 def taxa_por_faixa(base: pd.DataFrame, coluna: str, largura: float = 5.0) -> pd.DataFrame:
     """Taxa de diabetes por faixa da variável, com o ponto médio de cada faixa."""
+    if largura <= 0:
+        raise ValueError("A largura da faixa precisa ser positiva.")
     minimo = float(base[coluna].min())
     maximo = float(base[coluna].max())
     cortes = np.arange(minimo, maximo + largura, largura)

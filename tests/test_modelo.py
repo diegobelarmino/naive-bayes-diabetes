@@ -5,6 +5,7 @@ from sklearn.naive_bayes import GaussianNB
 from naive_bayes_diabetes.dados import FEATURES
 from naive_bayes_diabetes.modelo import (
     ablacao,
+    comparar_modelos,
     comparar_splits,
     criar_modelo,
     erros_por_resultado,
@@ -73,6 +74,33 @@ class TestAblacao:
         tabela = ablacao(base)
 
         assert tabela.loc["glicemia", "roc_auc"] < 0.8
+
+
+class TestCompararModelos:
+    def test_quatro_modelos(self, base):
+        tabela = comparar_modelos(base)
+
+        assert list(tabela.index) == [
+            "GaussianNB",
+            "Regressão logística",
+            "Sempre negativo",
+            "Sempre positivo",
+        ]
+        assert {"acuracia", "sensibilidade", "especificidade", "roc_auc"} <= set(tabela.columns)
+
+    def test_nb_competitivo(self, base):
+        tabela = comparar_modelos(base)
+
+        assert tabela.loc["GaussianNB", "roc_auc"] >= tabela.loc["Regressão logística", "roc_auc"]
+        assert tabela.loc["Regressão logística", "roc_auc"] > 0.95
+
+    def test_politicas_triviais(self, base):
+        tabela = comparar_modelos(base)
+
+        assert tabela.loc["Sempre negativo", "sensibilidade"] == 0.0
+        assert tabela.loc["Sempre negativo", "especificidade"] == 1.0
+        assert tabela.loc["Sempre positivo", "sensibilidade"] == 1.0
+        assert tabela.loc["Sempre positivo", "especificidade"] == 0.0
 
 
 class TestTreinoFinal:

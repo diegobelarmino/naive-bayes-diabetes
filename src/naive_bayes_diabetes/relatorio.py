@@ -20,6 +20,7 @@ from .estatistica import bootstrap_diferenca, bootstrap_intervalos
 from .graficos import gerar_todas
 from .modelo import (
     ablacao,
+    comparar_modelos,
     comparar_splits,
     erros_por_resultado,
     parametros_por_classe,
@@ -121,6 +122,7 @@ def gerar_relatorio(
             )
     comparacao = pd.DataFrame(comparacoes)
     ablacao_base = ablacao(base)
+    modelos = comparar_modelos(base)
 
     probabilidade_pressao = probabilidades_oof(base, ["pressao_arterial"], por_grupo=True)
     intervalos = bootstrap_intervalos(base, probabilidade, float(clinico["limiar"]), n_boot=n_boot)
@@ -442,6 +444,31 @@ def gerar_relatorio(
         "defensável. Quem otimiza acurácia a 0,5 pode preferir apenas pressão — e agora "
         "tem o número para tomar essa decisão, em vez de aceitar a escolha do Optuna "
         "sem discussão.\n"
+    )
+    adicionar("\n### Comparação com alternativas\n")
+    adicionar(
+        _tabela(
+            ["Modelo", "Acurácia", "Sensibilidade", "Especificidade", "Precisão", "ROC-AUC"],
+            [
+                [
+                    str(indice),
+                    _fixo(float(linha["acuracia"])),
+                    _fixo(float(linha["sensibilidade"])),
+                    _fixo(float(linha["especificidade"])),
+                    _fixo(float(linha["precisao"])),
+                    _fixo(float(linha["roc_auc"])),
+                ]
+                for indice, linha in modelos.iterrows()
+            ],
+        )
+    )
+    adicionar(
+        "\nA regressão logística chega perto, mas fica atrás do GaussianNB em AUC. Isso "
+        "não prova que Naive Bayes é superior em geral; prova que, com duas variáveis e "
+        "150 medições, o ganho de um modelo mais flexível não se materializa. As duas "
+        "políticas triviais mostram o resto: 'sempre negativo' tem especificidade 100% e "
+        "sensibilidade zero; 'sempre positivo' tem o contrário. Sensibilidade ou "
+        "especificidade isoladas são fáceis de maximizar — e inúteis.\n"
     )
 
     adicionar("## 5. Avaliação\n")
@@ -777,11 +804,11 @@ def gerar_relatorio(
     adicionar(
         "\n**O que este projeto entrega a mais:** separação explícita entre treino e "
         "avaliação por medição, comparação com split aleatório, ablação das duas "
-        "variáveis com bootstrap pareado, sensibilidade e especificidade, intervalos de "
-        "confiança, estabilidade entre partições, teste de normalidade por classe, análise "
-        "dos erros, limiar escolhido por política clínica, custo e calibração. É a "
-        "diferença entre um notebook que acerta a base e um projeto que sabe o que o "
-        "número significa.\n"
+        "variáveis com bootstrap pareado, baselines triviais e regressão logística, "
+        "sensibilidade e especificidade, intervalos de confiança, estabilidade entre "
+        "partições, teste de normalidade por classe, análise dos erros, limiar escolhido "
+        "por política clínica, custo e calibração. É a diferença entre um notebook que "
+        "acerta a base e um projeto que sabe o que o número significa.\n"
     )
     adicionar(
         "\n**O que ainda falta para uso real:** validação externa em dados clínicos "

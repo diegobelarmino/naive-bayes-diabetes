@@ -25,6 +25,7 @@ from .features import matriz as matriz_de_features
 from .features import subconjuntos
 from .modelo import (
     ablacao,
+    comparar_modelos,
     comparar_splits,
     criar_modelo,
     erros_por_resultado,
@@ -60,6 +61,7 @@ __all__ = [
     "carregar",
     "carregar_modelo",
     "chave_de_grupo",
+    "comparar_modelos",
     "comparar_splits",
     "correlacoes",
     "criar_modelo",

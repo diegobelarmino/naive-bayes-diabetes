@@ -21,6 +21,7 @@ def test_relatorio_tem_as_secoes(relatorio):
         "2. Análise exploratória",
         "3. Metodologia",
         "4. Split aleatório vs. agrupado",
+        "Comparação com alternativas",
         "5. Avaliação",
         "Incerteza e estabilidade",
         "A escolha do limiar também precisa ser validada",
@@ -103,6 +104,7 @@ class TestCLI:
         assert "registros" in saida
         assert "ROC-AUC" in saida
         assert "limiar clínico" in saida
+        assert "aninhada" in saida
 
     def test_prever_baixo_risco(self, capsys):
         codigo = main(["prever", "--glicemia", "45", "--pressao", "88"])
@@ -140,3 +142,5 @@ class TestCLI:
         assert 0 < card["limiar"] < 1
         assert card["sensibilidade_alvo"] == pytest.approx(0.90)
         assert card["dataset"]["pares_unicos"] == 150
+        assert card["validacao"]["esquema"] == "StratifiedGroupKFold"
+        assert card["limitacoes"]

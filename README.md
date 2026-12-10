@@ -1,9 +1,9 @@
 # Classificação de diabetes com Naive Bayes
 
 [![CI](https://github.com/diegobelarmino/naive-bayes-diabetes/actions/workflows/ci.yml/badge.svg)](https://github.com/diegobelarmino/naive-bayes-diabetes/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.5%2B-orange.svg)](https://scikit-learn.org/)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.9.1-orange.svg)](https://scikit-learn.org/)
 
 Desafio da jornada de Machine Learning da
 [Rocketseat](https://app.rocketseat.com.br/projects/desenvolvimento-de-ia-naive-bayes-1):
@@ -38,11 +38,14 @@ discutido pelo que ele realmente prova.
 
 **O sinal está quase todo na pressão arterial.**
 
-| Features | Acurácia | Sensibilidade | Especificidade | ROC-AUC |
-| --- | --- | --- | --- | --- |
-| glicemia | 0,676 | 0,544 | 0,809 | 0,706 |
-| pressão arterial | 0,907 | 0,910 | 0,903 | 0,971 |
-| glicemia + pressão | **0,934** | **0,936** | **0,932** | **0,981** |
+| Features | Acurácia | Sensibilidade | Especificidade | Precisão | ROC-AUC |
+| --- | --- | --- | --- | --- | --- |
+| glicemia | 0,676 | 0,544 | 0,809 | 0,740 | 0,706 |
+| pressão arterial | 0,907 | 0,910 | 0,903 | 0,904 | 0,971 |
+| glicemia + pressão | **0,934** | **0,936** | **0,932** | **0,932** | **0,981** |
+| regressão logística | 0,931 | 0,918 | 0,944 | 0,942 | 0,975 |
+| sempre negativo | 0,499 | 0,000 | 1,000 | 0,000 | 0,500 |
+| sempre positivo | 0,501 | 1,000 | 0,000 | 0,501 | 0,500 |
 
 A glicemia, que seria a variável mais óbvia para diabetes, quase não separa as
 classes neste recorte. Isso não significa que ela seja irrelevante na medicina;
@@ -54,6 +57,11 @@ O bootstrap agrupado separa dois efeitos: em **ordenação**, a glicemia acresce
 de 2,7 p.p. tem intervalo que tangencia zero (p ≈ 0,058) e não é conclusivo. Como
 a seleção foi por ROC-AUC, manter as duas variáveis é defensável — mas a
 justificativa precisa ser essa, não “as duas são importantes”.
+
+A regressão logística com as mesmas duas variáveis fica em AUC 0,975, abaixo do
+GaussianNB; um modelo mais flexível não se paga com 150 medições. As políticas
+triviais fecham o argumento: “sempre negativo” tem especificidade 100% e
+sensibilidade zero; “sempre positivo” tem o contrário.
 
 ## O problema escondido: 995 linhas, 150 medições
 
@@ -83,6 +91,7 @@ memorização.
 | Incerteza | não reporta | bootstrap agrupado + validação repetida + aninhada |
 | Normalidade | Shapiro global da glicemia | Shapiro por classe, nas duas variáveis + Q-Q |
 | Erros | matriz de confusão | perfil de TP/FN/FP/TN por pressão e glicemia |
+| Baselines | nenhum | políticas triviais + regressão logística |
 | Duplicatas | não trata | quantifica, agrupa e mostra o efeito |
 | Calibração | não avalia | curva de calibração + Brier/log-loss |
 | Análise final | descritiva | crítica, com o que o dataset permite e não permite concluir |
@@ -147,7 +156,7 @@ src/naive_bayes_diabetes/
   relatorio.py    reports/relatorio.md (com a análise final)
   persistencia.py modelo.joblib + model_card.json
   cli.py          diabetes resumo | relatorio | prever | treinar
-tests/            87 testes
+tests/            92 testes
 notebooks/        desafio.ipynb executado
 reports/          relatório e figuras
 data/             dataset oficial versionado
@@ -164,6 +173,8 @@ data/             dataset oficial versionado
 - **Calibração** para saber se a probabilidade pode ser lida como risco.
 - **Sem padronização** — GaussianNB estima média e variância; escala não altera a
   decisão.
+- **Versões fixadas** — `scikit-learn==1.9.1` para que os números do relatório
+  sejam reproduzíveis. Python 3.10 saiu do suporte em outubro de 2026.
 
 ## Limitações
 

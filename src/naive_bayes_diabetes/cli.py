@@ -11,7 +11,7 @@ import pandas as pd
 
 from .avaliacao import limiar_para_sensibilidade, metricas
 from .dados import LIMITES, carregar, resumo_duplicatas, taxa_de_diabetes
-from .modelo import probabilidades_oof, treinar_final
+from .modelo import probabilidades_oof, treinar_final, validacao_aninhada
 from .persistencia import salvar_modelo
 from .relatorio import CAMINHO_PADRAO, gerar_relatorio
 
@@ -33,6 +33,8 @@ def _avaliar(base: pd.DataFrame, alvo: float) -> tuple[dict, dict, float]:
 def _comando_resumo(args: argparse.Namespace) -> int:
     base = _carregar(args.dados)
     padrao, clinico, _ = _avaliar(base, args.sensibilidade)
+    aninhada = validacao_aninhada(base, alvo_sensibilidade=args.sensibilidade)
+    metrica_aninhada = aninhada["metricas"]
     duplicatas = resumo_duplicatas(base)
 
     print(f"registros:              {len(base):,}".replace(",", "."))
@@ -46,6 +48,11 @@ def _comando_resumo(args: argparse.Namespace) -> int:
     print(f"sensibilidade:          {clinico['sensibilidade']:.3f}")
     print(f"especificidade:         {clinico['especificidade']:.3f}")
     print(f"precisão:               {clinico['precisao']:.3f}")
+    print(
+        "aninhada (sens/esp):    "
+        f"{float(metrica_aninhada['sensibilidade']):.3f} / "
+        f"{float(metrica_aninhada['especificidade']):.3f}"
+    )
     print(
         f"custo no limiar:        R$ {clinico['custo_total']:,.2f}".replace(",", "X")
         .replace(".", ",")

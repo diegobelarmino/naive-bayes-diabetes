@@ -332,7 +332,7 @@ def gerar_todas(
     limiar_escolhido: float,
     pasta: Path,
 ) -> dict[str, Path]:
-    """Gera as oito figuras e devolve os caminhos por chave."""
+    """Gera as dez figuras e devolve os caminhos por chave."""
     import matplotlib
 
     matplotlib.use("Agg", force=True)

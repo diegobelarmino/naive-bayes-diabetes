@@ -116,6 +116,18 @@ O bootstrap agrupado separa duas conclusões que costumam ser misturadas:
 
 Como a seleção do modelo foi por ROC-AUC, manter as duas variáveis é defensável. Quem otimiza acurácia a 0,5 pode preferir apenas pressão — e agora tem o número para tomar essa decisão, em vez de aceitar a escolha do Optuna sem discussão.
 
+
+### Comparação com alternativas
+
+| Modelo | Acurácia | Sensibilidade | Especificidade | Precisão | ROC-AUC |
+| --- | --- | --- | --- | --- | --- |
+| GaussianNB | 0,934 | 0,936 | 0,932 | 0,932 | 0,981 |
+| Regressão logística | 0,931 | 0,918 | 0,944 | 0,942 | 0,975 |
+| Sempre negativo | 0,499 | 0,000 | 1,000 | 0,000 | 0,500 |
+| Sempre positivo | 0,501 | 1,000 | 0,000 | 0,501 | 0,500 |
+
+A regressão logística chega perto, mas fica atrás do GaussianNB em AUC. Isso não prova que Naive Bayes é superior em geral; prova que, com duas variáveis e 150 medições, o ganho de um modelo mais flexível não se materializa. As duas políticas triviais mostram o resto: 'sempre negativo' tem especificidade 100% e sensibilidade zero; 'sempre positivo' tem o contrário. Sensibilidade ou especificidade isoladas são fáceis de maximizar — e inúteis.
+
 ## 5. Avaliação
 
 | Limiar | Sensibilidade | Especificidade | Precisão | F1 | Acurácia | ROC-AUC |
@@ -248,7 +260,7 @@ A glicemia, que seria a variável mais óbvia para diabetes, quase não separa a
 A base tem 995 linhas, mas apenas 150 medições distintas. Há 820 linhas idênticas e 25 pares com rótulos conflitantes. Um split aleatório mistura essas medições entre treino e teste e produz números otimistas; a validação agrupada corrige isso. A resolução de referência usa split aleatório, seleciona apenas pressão com Optuna e relata precisão de 0,95 sem recall, sensibilidade ou validação cruzada. O número é real para o experimento dela, mas não é uma estimativa honesta de generalização.
 
 
-**O que este projeto entrega a mais:** separação explícita entre treino e avaliação por medição, comparação com split aleatório, ablação das duas variáveis com bootstrap pareado, sensibilidade e especificidade, intervalos de confiança, estabilidade entre partições, teste de normalidade por classe, análise dos erros, limiar escolhido por política clínica, custo e calibração. É a diferença entre um notebook que acerta a base e um projeto que sabe o que o número significa.
+**O que este projeto entrega a mais:** separação explícita entre treino e avaliação por medição, comparação com split aleatório, ablação das duas variáveis com bootstrap pareado, baselines triviais e regressão logística, sensibilidade e especificidade, intervalos de confiança, estabilidade entre partições, teste de normalidade por classe, análise dos erros, limiar escolhido por política clínica, custo e calibração. É a diferença entre um notebook que acerta a base e um projeto que sabe o que o número significa.
 
 
 **O que ainda falta para uso real:** validação externa em dados clínicos verdadeiros, variáveis relevantes (HbA1c, glicemia de jejum, idade, IMC, histórico familiar), calibração prospectiva, análise de subgrupos e aprovação regulatória. O modelo é educacional e de triagem; não é diagnóstico.

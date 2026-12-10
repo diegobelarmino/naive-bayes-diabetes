@@ -62,3 +62,7 @@ class TestBootstrapDiferenca:
     def test_metrica_invalida(self, base, probabilidade):
         with pytest.raises(ValueError):
             bootstrap_diferenca(base, probabilidade, probabilidade, metrica="rmse")
+
+    def test_poucas_reamostragens(self, base, probabilidade):
+        with pytest.raises(ValueError):
+            bootstrap_diferenca(base, probabilidade, probabilidade, n_boot=10)

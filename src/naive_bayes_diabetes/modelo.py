@@ -12,8 +12,11 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold, cross_val_predict
 from sklearn.naive_bayes import GaussianNB
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 from .avaliacao import limiar_para_sensibilidade, metricas, metricas_de_predicao
 from .dados import FEATURES, chave_de_grupo
@@ -100,6 +103,55 @@ def ablacao(base: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(linhas).set_index("features")
+
+
+def comparar_modelos(base: pd.DataFrame) -> pd.DataFrame:
+    """GaussianNB contra uma alternativa razoável e duas políticas triviais.
+
+    A regressão logística usa as mesmas duas variáveis, com padronização. As
+    políticas triviais mostram por que sensibilidade ou especificidade isoladas
+    não bastam: cada uma maximiza um lado e zera o outro.
+    """
+    X, y = matriz(base)
+    grupos = chave_de_grupo(base)
+    cv = StratifiedGroupKFold(n_splits=N_FOLDS, shuffle=True, random_state=SEMENTE)
+
+    modelos = {
+        "GaussianNB": criar_modelo(),
+        "Regressão logística": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1_000)),
+    }
+    linhas = []
+    for nome, modelo in modelos.items():
+        probabilidade = cross_val_predict(
+            modelo, X, y, cv=cv, groups=grupos, method="predict_proba", n_jobs=1
+        )[:, 1]
+        avaliacao = metricas(y, probabilidade, 0.5)
+        linhas.append(
+            {
+                "modelo": nome,
+                "acuracia": avaliacao["acuracia"],
+                "sensibilidade": avaliacao["sensibilidade"],
+                "especificidade": avaliacao["especificidade"],
+                "precisao": avaliacao["precisao"],
+                "roc_auc": avaliacao["roc_auc"],
+                "brier": avaliacao["brier"],
+            }
+        )
+
+    for nome, valor in (("Sempre negativo", 0.0), ("Sempre positivo", 1.0)):
+        avaliacao = metricas(y, np.full(len(y), valor), 0.5)
+        linhas.append(
+            {
+                "modelo": nome,
+                "acuracia": avaliacao["acuracia"],
+                "sensibilidade": avaliacao["sensibilidade"],
+                "especificidade": avaliacao["especificidade"],
+                "precisao": avaliacao["precisao"],
+                "roc_auc": avaliacao["roc_auc"],
+                "brier": avaliacao["brier"],
+            }
+        )
+    return pd.DataFrame(linhas).set_index("modelo")
 
 
 def treinar_final(base: pd.DataFrame, colunas: list[str] | None = None) -> GaussianNB:
