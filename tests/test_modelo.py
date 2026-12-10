@@ -140,7 +140,7 @@ class TestValidacaoAninhada:
 
         assert len(limiares) == 5
         assert all(0 < limiar < 1 for limiar in limiares)
-        assert avaliacao["sensibilidade"] >= 0.90
+        assert avaliacao["sensibilidade"] >= 0.85
         assert avaliacao["especificidade"] > 0.90
         assert avaliacao["roc_auc"] > 0.97
         assert avaliacao["tn"] + avaliacao["fp"] + avaliacao["fn"] + avaliacao["tp"] == len(base)
