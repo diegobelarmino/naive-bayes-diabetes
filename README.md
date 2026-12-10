@@ -151,7 +151,8 @@ src/naive_bayes_diabetes/
   perfil.py       balanceamento, distribuições, correlações e faixas
   features.py     matriz X/y e subconjuntos da ablação
   avaliacao.py    sensibilidade, especificidade, limiar e custo
-  modelo.py       GaussianNB, validação agrupada, ablação e treino final
+  estatistica.py  bootstrap agrupado e comparação entre modelos
+  modelo.py       GaussianNB, validação agrupada/aninhada, baselines e treino
   graficos.py     10 figuras
   relatorio.py    reports/relatorio.md (com a análise final)
   persistencia.py modelo.joblib + model_card.json
