@@ -16,19 +16,24 @@ from .avaliacao import (
     tabela_limiares,
 )
 from .dados import ALVO, FEATURES, carregar, resumo_duplicatas, taxa_de_diabetes
+from .estatistica import bootstrap_diferenca, bootstrap_intervalos
 from .graficos import gerar_todas
 from .modelo import (
     ablacao,
     comparar_splits,
+    erros_por_resultado,
     parametros_por_classe,
     probabilidades_oof,
     treinar_final,
+    validacao_aninhada,
+    validacao_repetida,
 )
 from .perfil import (
     balanceamento,
     correlacoes,
     descritivas_por_classe,
     pares_frequentes,
+    teste_normalidade,
 )
 
 CAMINHO_PADRAO = "data/raw/diabetes.csv"
@@ -49,6 +54,11 @@ def _num(valor: float) -> str:
 
 def _pct(valor: float) -> str:
     return f"{valor * 100:.2f}%".replace(".", ",")
+
+
+def _ic(intervalos: pd.DataFrame, metrica: str) -> str:
+    linha = intervalos.loc[metrica]
+    return f"{_fixo(float(linha['inferior']))}; {_fixo(float(linha['superior']))}"
 
 
 def _tabela(cabecalho: list[str], linhas: list[list[str]]) -> str:
@@ -77,8 +87,9 @@ def gerar_relatorio(
     pasta_figuras: str | Path | None = None,
     dados: str | Path = CAMINHO_PADRAO,
     sensibilidade_alvo: float = 0.90,
+    n_boot: int = 1_000,
 ) -> Path:
-    """Gera o relatório completo e, opcionalmente, as oito figuras."""
+    """Gera o relatório completo e, opcionalmente, as dez figuras."""
     destino = Path(destino)
     base = carregar(dados)
     y = base[ALVO].to_numpy()
@@ -110,6 +121,31 @@ def gerar_relatorio(
             )
     comparacao = pd.DataFrame(comparacoes)
     ablacao_base = ablacao(base)
+
+    probabilidade_pressao = probabilidades_oof(base, ["pressao_arterial"], por_grupo=True)
+    intervalos = bootstrap_intervalos(base, probabilidade, float(clinico["limiar"]), n_boot=n_boot)
+    delta_acuracia = bootstrap_diferenca(
+        base,
+        probabilidade,
+        probabilidade_pressao,
+        metrica="acuracia",
+        limiar=0.5,
+        n_boot=n_boot,
+    )
+    delta_auc = bootstrap_diferenca(
+        base,
+        probabilidade,
+        probabilidade_pressao,
+        metrica="roc_auc",
+        limiar=0.5,
+        n_boot=n_boot,
+    )
+    estabilidade = validacao_repetida(base, limiar=float(clinico["limiar"]), repeticoes=5)
+    media_estabilidade = estabilidade.mean()
+    desvio_estabilidade = estabilidade.std()
+    aninhada = validacao_aninhada(base, alvo_sensibilidade=sensibilidade_alvo)
+    normalidade = teste_normalidade(base)
+    erros = erros_por_resultado(base, probabilidade, float(clinico["limiar"]))
 
     fracao_calibrada, media_calibrada = calibration_curve(
         y, probabilidade, n_bins=6, strategy="quantile"
@@ -153,7 +189,7 @@ def gerar_relatorio(
                 ["Prevalência de diabetes", _pct(taxa_de_diabetes(base))],
                 ["Modelo", "GaussianNB com glicemia e pressão arterial"],
                 ["Validação", "5 folds agrupados pela medição (out-of-fold)"],
-                ["ROC-AUC", _fixo(padrao["roc_auc"])],
+                ["ROC-AUC", f"{_fixo(padrao['roc_auc'])} [{_ic(intervalos, 'roc_auc')}]"],
                 ["PR-AUC", _fixo(padrao["pr_auc"])],
                 ["Brier", _fixo(padrao["brier"])],
                 [
@@ -385,9 +421,27 @@ def gerar_relatorio(
         f"\nA ablação mostra o tamanho real de cada variável: pressão sozinha chega a "
         f"{_fixo(float(ablacao_base.loc['pressão arterial', 'acuracia']))} de acurácia; "
         f"glicemia sozinha fica em {_fixo(float(ablacao_base.loc['glicemia', 'acuracia']))}. "
-        f"As duas juntas sobem para {_fixo(acuracia_duas)}. Glicemia acrescenta pouco, mas "
-        "acrescenta — e o modelo com as duas é o que faz sentido entregar, desde que a "
-        "contribuição seja descrita com honestidade.\n"
+        f"As duas juntas sobem para {_fixo(acuracia_duas)}. Glicemia acrescenta pouco — "
+        "em ordenação, de forma consistente; em acurácia no limiar 0,5, o ganho é "
+        "inconclusivo. O modelo com as duas é o que faz sentido entregar pela ROC-AUC, "
+        "desde que essa distinção fique explícita.\n"
+    )
+    adicionar("\nO bootstrap agrupado separa duas conclusões que costumam ser misturadas:\n")
+    adicionar(
+        f"- **Ordenação:** ΔAUC de {_fixo(delta_auc['diferenca'])} "
+        f"[{_fixo(delta_auc['inferior'])}; {_fixo(delta_auc['superior'])}], "
+        f"p ≈ {_fixo(delta_auc['p_valor'])}. A glicemia melhora a ordenação de forma "
+        "consistente.\n"
+        f"- **Acurácia no limiar 0,50:** Δ de {_pct(delta_acuracia['diferenca'])} "
+        f"[{_pct(delta_acuracia['inferior'])}; {_pct(delta_acuracia['superior'])}], "
+        f"p ≈ {_fixo(delta_acuracia['p_valor'])}. O intervalo tangencia zero; não há "
+        "evidência forte de ganho de acurácia.\n"
+    )
+    adicionar(
+        "Como a seleção do modelo foi por ROC-AUC, manter as duas variáveis é "
+        "defensável. Quem otimiza acurácia a 0,5 pode preferir apenas pressão — e agora "
+        "tem o número para tomar essa decisão, em vez de aceitar a escolha do Optuna "
+        "sem discussão.\n"
     )
 
     adicionar("## 5. Avaliação\n")
@@ -400,6 +454,113 @@ def gerar_relatorio(
             ],
         )
     )
+    adicionar("\n### Incerteza e estabilidade\n")
+    adicionar(
+        f"Intervalos de 95% por bootstrap agrupado, reamostrando a medição inteira "
+        f"({_num(n_boot)} réplicas). A dependência entre linhas repetidas é preservada.\n"
+    )
+    adicionar(
+        _tabela(
+            ["Métrica", "Valor", "IC 95%"],
+            [
+                [
+                    str(indice),
+                    _fixo(float(linha["valor"])),
+                    f"[{_fixo(float(linha['inferior']))}; {_fixo(float(linha['superior']))}]",
+                ]
+                for indice, linha in intervalos.iterrows()
+            ],
+        )
+    )
+    adicionar(
+        f"\nA AUC é estável, mas a sensibilidade tem o intervalo mais largo: "
+        f"{_pct(float(intervalos.loc['sensibilidade', 'inferior']))} a "
+        f"{_pct(float(intervalos.loc['sensibilidade', 'superior']))}. Com "
+        f"{_num(clinico['fn'])} falsos negativos, essa incerteza é esperada e precisa "
+        "aparecer no relatório. Um número pontual de 90,6% esconde que o próximo "
+        "conjunto de pacientes pode ficar bem abaixo disso.\n"
+    )
+    metrica_aninhada = aninhada["metricas"]
+    limiares_aninhados = aninhada["limiares"]
+    adicionar("\n### A escolha do limiar também precisa ser validada\n")
+    adicionar(
+        "Na avaliação aparente, o limiar é escolhido nas mesmas previsões em que é "
+        "medido. A validação aninhada escolhe o limiar com validação interna no treino "
+        "de cada fold externo e só então mede no fold de teste — uma estimativa honesta "
+        "da política, não do número escolhido a posteriori.\n"
+    )
+    adicionar(
+        _tabela(
+            ["Estimativa", "Sensibilidade", "Especificidade", "Acurácia", "ROC-AUC"],
+            [
+                [
+                    "Aparente (limiar único)",
+                    _fixo(clinico["sensibilidade"]),
+                    _fixo(clinico["especificidade"]),
+                    _fixo(clinico["acuracia"]),
+                    _fixo(clinico["roc_auc"]),
+                ],
+                [
+                    "Aninhada (limiar por fold)",
+                    _fixo(float(metrica_aninhada["sensibilidade"])),
+                    _fixo(float(metrica_aninhada["especificidade"])),
+                    _fixo(float(metrica_aninhada["acuracia"])),
+                    _fixo(float(metrica_aninhada["roc_auc"])),
+                ],
+                [
+                    "Limiar fixo, 5 partições (média)",
+                    _fixo(float(media_estabilidade["sensibilidade"])),
+                    _fixo(float(media_estabilidade["especificidade"])),
+                    _fixo(float(media_estabilidade["acuracia"])),
+                    _fixo(float(media_estabilidade["roc_auc"])),
+                ],
+            ],
+        )
+    )
+    adicionar(
+        f"\nA validação aninhada confirma o procedimento: sensibilidade de "
+        f"{_pct(float(metrica_aninhada['sensibilidade']))} com especificidade de "
+        f"{_pct(float(metrica_aninhada['especificidade']))}. Mas os limiares escolhidos "
+        f"em cada fold variam de {_fixo(min(limiares_aninhados), 2)} a "
+        f"{_fixo(max(limiares_aninhados), 2)} (mediana "
+        f"{_fixo(float(metrica_aninhada['limiar_mediano']), 2)}). Fixar 0,69 sem "
+        "recalibrar não transporta a promessa de 90% para outra amostra — é o tipo de "
+        "detalhe que um único split esconde.\n"
+    )
+    adicionar(
+        "A tabela abaixo repete a validação agrupada com cinco partições diferentes, "
+        "mantendo o limiar fixo. A variação é efeito da partição, não do corte.\n"
+    )
+    linhas_estabilidade = [
+        [
+            f"seed {int(indice)}",
+            _fixo(float(linha["acuracia"])),
+            _fixo(float(linha["sensibilidade"])),
+            _fixo(float(linha["especificidade"])),
+            _fixo(float(linha["roc_auc"])),
+        ]
+        for indice, linha in estabilidade.iterrows()
+    ]
+    linhas_estabilidade.append(
+        [
+            "média ± desvio",
+            f"{_fixo(float(media_estabilidade['acuracia']))} ± "
+            f"{_fixo(float(desvio_estabilidade['acuracia']))}",
+            f"{_fixo(float(media_estabilidade['sensibilidade']))} ± "
+            f"{_fixo(float(desvio_estabilidade['sensibilidade']))}",
+            f"{_fixo(float(media_estabilidade['especificidade']))} ± "
+            f"{_fixo(float(desvio_estabilidade['especificidade']))}",
+            f"{_fixo(float(media_estabilidade['roc_auc']))} ± "
+            f"{_fixo(float(desvio_estabilidade['roc_auc']))}",
+        ]
+    )
+    adicionar(
+        _tabela(
+            ["Partição", "Acurácia", "Sensibilidade", "Especificidade", "ROC-AUC"],
+            linhas_estabilidade,
+        )
+    )
+
     adicionar("\n### Matriz de confusão no limiar clínico\n")
     adicionar(
         _tabela(
@@ -514,24 +675,85 @@ def gerar_relatorio(
         "limitação: com só duas variáveis, ele não captura história clínica, idade, IMC, "
         "HbA1c ou medicação.\n"
     )
+    adicionar("\n### A suposição de normalidade, testada por classe\n")
     adicionar(
-        f"\nA glicemia tem assimetria de {_fixo(float(assimetria['glicemia']), 2)} e a "
-        f"pressão de {_fixo(float(assimetria['pressao_arterial']), 2)}. O GaussianNB assume "
-        "normalidade dentro de cada classe; a suposição não é perfeita, mas o algoritmo "
-        "é robusto o bastante para este recorte. A independência condicional também é "
-        "uma aproximação — glicemia e pressão têm correlação de "
+        "O GaussianNB assume normalidade **dentro de cada classe**. Testar a variável "
+        "inteira, misturando as classes, não testa essa suposição — é o que a resolução de "
+        "referência faz com a glicemia. Aqui o Shapiro-Wilk é aplicado às duas classes, "
+        "para as duas variáveis.\n"
+    )
+    adicionar(
+        _tabela(
+            ["Variável", "Classe", "n", "W", "p-valor"],
+            [
+                [
+                    str(variavel),
+                    str(classe),
+                    _num(float(linha["n"])),
+                    _fixo(float(linha["W"]), 3),
+                    f"{float(linha['p_valor']):.2e}".replace(".", ","),
+                ]
+                for (variavel, classe), linha in normalidade.iterrows()
+            ],
+        )
+    )
+    adicionar(
+        "\nTodas as combinações rejeitam a normalidade (p < 0,05), e o Q-Q mostra "
+        "desvios nas caudas. A assimetria é de "
+        f"{_fixo(float(assimetria['glicemia']), 2)} para glicemia e "
+        f"{_fixo(float(assimetria['pressao_arterial']), 2)} para pressão. Isso não "
+        "invalida o modelo — a separação é grande —, mas obriga a tratar as "
+        "probabilidades das pontas com cautela. O teste global da referência não mede a "
+        "suposição do classificador; o teste por classe mede. A independência condicional "
+        "também é aproximação: glicemia e pressão têm correlação de "
         f"{_fixo(float(base[FEATURES].corr().iloc[0, 1]), 2)}.\n"
+    )
+
+    adicionar("\n### Onde o modelo erra\n")
+    adicionar(
+        _tabela(
+            ["Resultado", "n", "Pressão mediana", "Faixa de pressão", "Glicemia mediana"],
+            [
+                [
+                    str(indice),
+                    _num(float(linha["n"])),
+                    _fixo(float(linha["pressao_mediana"]), 1),
+                    f"{_fixo(float(linha['pressao_minima']), 0)}–"
+                    f"{_fixo(float(linha['pressao_maxima']), 0)}",
+                    _fixo(float(linha["glicemia_mediana"]), 1),
+                ]
+                for indice, linha in erros.iterrows()
+            ],
+        )
+    )
+    adicionar(
+        f"\nOs {_num(clinico['fn'])} falsos negativos têm pressão mediana de "
+        f"{_fixo(float(erros.loc['FN', 'pressao_mediana']), 1)}, dentro da faixa dos "
+        f"verdadeiros positivos; os {_num(clinico['fp'])} falsos positivos ficam em "
+        f"{_fixo(float(erros.loc['FP', 'pressao_mediana']), 1)}. A glicemia mediana é igual "
+        "em todos os grupos. O erro não vem de falta de calibração: vem da sobreposição "
+        "real da pressão entre as classes, um teto que nenhum ajuste de hiperparâmetro "
+        "resolve.\n"
     )
 
     adicionar("## 8. Análise final\n")
     adicionar(
         f"**O modelo funciona bem neste dataset — e é importante dizer exatamente o que "
         "isso significa.** Com validação agrupada, ROC-AUC de "
-        f"{_fixo(padrao['roc_auc'])} e, no limiar clínico, sensibilidade de "
-        f"{_pct(clinico['sensibilidade'])} e especificidade de "
-        f"{_pct(clinico['especificidade'])}. Para uma base com duas variáveis, é um "
+        f"{_fixo(padrao['roc_auc'])} [{_ic(intervalos, 'roc_auc')}] e, no limiar "
+        f"clínico, sensibilidade de {_pct(clinico['sensibilidade'])} "
+        f"[{_pct(float(intervalos.loc['sensibilidade', 'inferior']))}; "
+        f"{_pct(float(intervalos.loc['sensibilidade', 'superior']))}] e especificidade "
+        f"de {_pct(clinico['especificidade'])}. Para uma base com duas variáveis, é um "
         "resultado forte. Mas a maior parte dele vem de uma variável só: pressão "
         "arterial.\n"
+    )
+    adicionar(
+        f"\nA amplitude do intervalo da sensibilidade não é um detalhe: com "
+        f"{_num(clinico['fn'])} falsos negativos, o próximo conjunto de pacientes pode "
+        "ficar abaixo dos 90% prometidos. Por isso o projeto reporta incerteza, repete a "
+        "validação com partições diferentes e mostra onde os erros se concentram — em vez "
+        "de vender um único número.\n"
     )
     auc_glicemia = float(ablacao_base.loc["glicemia", "roc_auc"])
     adicionar(
@@ -555,10 +777,11 @@ def gerar_relatorio(
     adicionar(
         "\n**O que este projeto entrega a mais:** separação explícita entre treino e "
         "avaliação por medição, comparação com split aleatório, ablação das duas "
-        "variáveis, sensibilidade e especificidade, limiar escolhido por política "
-        "clínica, análise de custo, calibração e discussão das limitações. É a diferença "
-        "entre um notebook que acerta a base e um projeto que sabe o que o número "
-        "significa.\n"
+        "variáveis com bootstrap pareado, sensibilidade e especificidade, intervalos de "
+        "confiança, estabilidade entre partições, teste de normalidade por classe, análise "
+        "dos erros, limiar escolhido por política clínica, custo e calibração. É a "
+        "diferença entre um notebook que acerta a base e um projeto que sabe o que o "
+        "número significa.\n"
     )
     adicionar(
         "\n**O que ainda falta para uso real:** validação externa em dados clínicos "
@@ -586,11 +809,13 @@ def gerar_relatorio(
         legendas = {
             "balanceamento": "Distribuição das classes",
             "distribuicoes": "Glicemia e pressão por classe",
+            "normalidade": "Q-Q por classe: a suposição de normalidade",
             "dispersao": "Dispersão e fronteira de decisão",
             "pares": "Medições repetidas e mistura de rótulos",
             "curvas": "Curvas ROC e precisão-revocação",
             "limiar": "Métricas por limiar",
             "matriz": "Matriz de confusão no limiar clínico",
+            "erros": "Onde o modelo erra: pressão por resultado",
             "calibracao": "Calibração e distribuição das probabilidades",
         }
         for chave, caminho in figuras.items():

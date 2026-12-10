@@ -23,11 +23,13 @@ discutido pelo que ele realmente prova.
 | Prevalência de diabetes | 50,05% |
 | Modelo | GaussianNB com glicemia e pressão |
 | Validação | 5 folds agrupados pela medição (out-of-fold) |
-| ROC-AUC | **0,981** |
+| ROC-AUC | **0,981** [0,967; 0,989] |
 | PR-AUC | 0,983 |
 | Sensibilidade / especificidade (limiar 0,50) | 93,6% / 93,2% |
 | Limiar clínico (sensibilidade ≥ 90%) | **0,69** |
 | Sensibilidade / especificidade (clínico) | **90,6% / 96,4%** |
+| Sensibilidade no bootstrap (IC 95%) | 84,7%–95,1% |
+| Validação aninhada (limiar por fold) | sens. 90,8% / esp. 95,6% |
 | Precisão (clínico) | 96,2% |
 | Acurácia (clínico) | 93,5% |
 | Brier | 0,050 |
@@ -46,6 +48,12 @@ A glicemia, que seria a variável mais óbvia para diabetes, quase não separa a
 classes neste recorte. Isso não significa que ela seja irrelevante na medicina;
 significa que esta base sintética não carrega o sinal que um exame real
 carregaria.
+
+O bootstrap agrupado separa dois efeitos: em **ordenação**, a glicemia acrescenta
+(ΔAUC +0,010 [0,003; 0,019], p ≈ 0,002); em **acurácia no limiar 0,50**, o ganho
+de 2,7 p.p. tem intervalo que tangencia zero (p ≈ 0,058) e não é conclusivo. Como
+a seleção foi por ROC-AUC, manter as duas variáveis é defensável — mas a
+justificativa precisa ser essa, não “as duas são importantes”.
 
 ## O problema escondido: 995 linhas, 150 medições
 
@@ -72,9 +80,37 @@ memorização.
 | Split | aleatório 80/20 | agrupado por medição + comparação com aleatório |
 | Métricas | precisão | sensibilidade, especificidade, F1, ROC-AUC, PR-AUC, Brier |
 | Limiar | 0,5 fixo | 0,5, clínico (sens ≥ 90%) e custo mínimo |
+| Incerteza | não reporta | bootstrap agrupado + validação repetida + aninhada |
+| Normalidade | Shapiro global da glicemia | Shapiro por classe, nas duas variáveis + Q-Q |
+| Erros | matriz de confusão | perfil de TP/FN/FP/TN por pressão e glicemia |
 | Duplicatas | não trata | quantifica, agrupa e mostra o efeito |
 | Calibração | não avalia | curva de calibração + Brier/log-loss |
 | Análise final | descritiva | crítica, com o que o dataset permite e não permite concluir |
+
+## Auditoria da resolução de referência
+
+O [commit `9fcc035`](https://github.com/rocketseat-education/Desenvolvimento-de-IA/commit/9fcc035abbddba3889ebe1c1ede46d124ba7f937)
+entrega um notebook com `sweetviz`, Shapiro e Optuna. O que ele **não** cobre — e
+que este projeto acrescenta:
+
+1. **Split aleatório em uma base com 820 linhas duplicadas.** A precisão de 0,95
+   da referência vira 0,946 ao replicar o split aleatório com apenas pressão, e
+   cai para 0,904 com validação agrupada. O número não é generalização.
+2. **Teste de normalidade errado para o modelo.** O Shapiro é aplicado à glicemia
+   inteira, misturando as classes. O GaussianNB assume normalidade *dentro de
+   cada classe*; testando por classe, as quatro combinações rejeitam a suposição
+   (p < 0,05) — o que muda a leitura das probabilidades.
+3. **Optuna para um espaço de três combinações.** Cinquenta trials para escolher
+   entre `{glicemia}`, `{pressão}` e `{as duas}` é redundante; a ablação
+   exaustiva cobre o espaço inteiro. A referência seleciona apenas pressão, mas
+   o texto final afirma que as duas features eram importantes — uma contradição
+   que o notebook não resolve.
+4. **Precisão sem recall, sensibilidade, validação cruzada ou incerteza.** O
+   projeto reporta as métricas que respondem à pergunta clínica, com intervalos
+   de confiança e validação aninhada do limiar.
+5. **Nenhuma análise dos erros.** Aqui os 47 falsos negativos e 18 falsos
+   positivos são localizados na sobreposição de pressão (73–88), com glicemia
+   mediana idêntica em todos os grupos.
 
 ## Como rodar
 
@@ -95,7 +131,7 @@ O comando `diabetes prever` usa o limiar clínico de 90% de sensibilidade, não 
 
 ## Notebook
 
-`notebooks/desafio.ipynb` — 18 células, executado de ponta a ponta. A CI executa
+`notebooks/desafio.ipynb` — 24 células, executado de ponta a ponta. A CI executa
 o notebook inteiro a cada push.
 
 ## Estrutura
@@ -107,11 +143,11 @@ src/naive_bayes_diabetes/
   features.py     matriz X/y e subconjuntos da ablação
   avaliacao.py    sensibilidade, especificidade, limiar e custo
   modelo.py       GaussianNB, validação agrupada, ablação e treino final
-  graficos.py     8 figuras
+  graficos.py     10 figuras
   relatorio.py    reports/relatorio.md (com a análise final)
   persistencia.py modelo.joblib + model_card.json
   cli.py          diabetes resumo | relatorio | prever | treinar
-tests/            71 testes
+tests/            87 testes
 notebooks/        desafio.ipynb executado
 reports/          relatório e figuras
 data/             dataset oficial versionado

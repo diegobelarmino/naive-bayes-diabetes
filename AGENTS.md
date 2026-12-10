@@ -23,6 +23,12 @@ ruff format --check .
   especificidade; o problema clínico tem custos assimétricos.
 - **O limiar é uma decisão.** O padrão do projeto é 90% de sensibilidade,
   maximizando especificidade. Não troque para 0,5 por hábito.
+- **Reporte incerteza.** Toda métrica principal deve vir com bootstrap agrupado;
+  a escolha do limiar deve ser validada também de forma aninhada.
+- **Teste normalidade por classe**, não na variável inteira: é a suposição do
+  GaussianNB.
+- **Olhe os erros.** A conclusão precisa localizar falsos negativos e falsos
+  positivos, não só contá-los.
 - **Nenhum número à mão no relatório.** Tudo vem de `src/naive_bayes_diabetes/`.
 - **A base é a oficial do desafio** (`data/raw/diabetes.csv`); não gerar dados
   sintéticos.
@@ -38,7 +44,8 @@ src/naive_bayes_diabetes/dados.py       leitura, validação e chave de grupo
 src/naive_bayes_diabetes/perfil.py      EDA e taxas
 src/naive_bayes_diabetes/features.py    X/y e subconjuntos
 src/naive_bayes_diabetes/avaliacao.py   métricas, limiar e custo
-src/naive_bayes_diabetes/modelo.py      validação agrupada, ablação e treino
+src/naive_bayes_diabetes/estatistica.py bootstrap agrupado e diferenças
+src/naive_bayes_diabetes/modelo.py      validação agrupada, aninhada e treino
 src/naive_bayes_diabetes/graficos.py    figuras (Agg somente na geração)
 src/naive_bayes_diabetes/relatorio.py   Markdown
 src/naive_bayes_diabetes/cli.py         argparse
@@ -55,3 +62,9 @@ src/naive_bayes_diabetes/cli.py         argparse
 - O notebook é executado pela CI; mantenha-o executável e com saídas atualizadas.
 - A pressão domina o sinal; qualquer texto que sugira que a glicemia é a
   responsável pelo resultado está errado para este dataset.
+- O limiar escolhido no OOF principal não se transporta automaticamente: em
+  outras partições a sensibilidade média cai para ~88%. Use a validação
+  aninhada para medir a política e recalibre antes de implantar.
+- O intervalo da sensibilidade é largo (~85%–95%): não venda o número pontual
+  como garantia.
+- As figuras são dez; a CI confere a contagem.

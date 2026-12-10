@@ -38,22 +38,23 @@ def matriz(
     return confusion_matrix(real, previsto, labels=[0, 1])
 
 
-def metricas(
-    y_real: Sequence[int], probabilidade: Sequence[float], limiar: float = 0.5
+def metricas_de_predicao(
+    y_real: Sequence[int],
+    previsto: Sequence[int],
+    probabilidade: Sequence[float],
 ) -> dict[str, float]:
-    """Todas as métricas relevantes para um limiar, mais as independentes dele."""
+    """Métricas a partir de decisões já tomadas (limiar pode variar por linha)."""
     real = np.asarray(y_real, dtype=int)
+    decidido = np.asarray(previsto, dtype=int)
     prob = np.asarray(probabilidade, dtype=float)
-    previsto = (prob >= limiar).astype(int)
-    tn, fp, fn, tp = confusion_matrix(real, previsto, labels=[0, 1]).ravel()
+    tn, fp, fn, tp = confusion_matrix(real, decidido, labels=[0, 1]).ravel()
 
     sensibilidade = tp / (tp + fn) if (tp + fn) else 0.0
     especificidade = tn / (tn + fp) if (tn + fp) else 0.0
-    precisao = precision_score(real, previsto, zero_division=0)
+    precisao = precision_score(real, decidido, zero_division=0)
     prob_segura = np.clip(prob, 1e-12, 1 - 1e-12)
 
     return {
-        "limiar": float(limiar),
         "tn": int(tn),
         "fp": int(fp),
         "fn": int(fn),
@@ -61,15 +62,27 @@ def metricas(
         "sensibilidade": float(sensibilidade),
         "especificidade": float(especificidade),
         "precisao": float(precisao),
-        "f1": float(f1_score(real, previsto, zero_division=0)),
-        "acuracia": float(accuracy_score(real, previsto)),
-        "acuracia_balanceada": float(balanced_accuracy_score(real, previsto)),
+        "f1": float(f1_score(real, decidido, zero_division=0)),
+        "acuracia": float(accuracy_score(real, decidido)),
+        "acuracia_balanceada": float(balanced_accuracy_score(real, decidido)),
         "roc_auc": float(roc_auc_score(real, prob)),
         "pr_auc": float(average_precision_score(real, prob)),
         "brier": float(brier_score_loss(real, prob)),
         "log_loss": float(log_loss(real, prob_segura)),
         "custo_total": float(fn * CUSTO_FALSO_NEGATIVO + fp * CUSTO_FALSO_POSITIVO),
     }
+
+
+def metricas(
+    y_real: Sequence[int], probabilidade: Sequence[float], limiar: float = 0.5
+) -> dict[str, float]:
+    """Todas as métricas relevantes para um limiar, mais as independentes dele."""
+    real = np.asarray(y_real, dtype=int)
+    prob = np.asarray(probabilidade, dtype=float)
+    previsto = (prob >= limiar).astype(int)
+    resultado = metricas_de_predicao(real, previsto, prob)
+    resultado["limiar"] = float(limiar)
+    return resultado
 
 
 def tabela_limiares(y_real: Sequence[int], probabilidade: Sequence[float]) -> pd.DataFrame:

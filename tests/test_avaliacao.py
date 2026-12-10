@@ -8,6 +8,7 @@ from naive_bayes_diabetes.avaliacao import (
     matriz,
     melhor_limiar_por_custo,
     metricas,
+    metricas_de_predicao,
     tabela_limiares,
 )
 
@@ -63,6 +64,15 @@ class TestMetricas:
         assert 0 <= avaliacao["brier"] <= 1
         assert avaliacao["log_loss"] > 0
         assert 0.9 < avaliacao["roc_auc"] <= 1
+
+    def test_metricas_de_predicao_equivalentes(self, base, probabilidade):
+        limiar = 0.69
+        previsto = (probabilidade >= limiar).astype(int)
+        direta = metricas_de_predicao(base["diabetes"], previsto, probabilidade)
+        por_limiar = metricas(base["diabetes"], probabilidade, limiar)
+
+        for chave in ("tn", "fp", "fn", "tp", "sensibilidade", "especificidade", "acuracia"):
+            assert direta[chave] == pytest.approx(por_limiar[chave])
 
 
 class TestTabelaLimiares:

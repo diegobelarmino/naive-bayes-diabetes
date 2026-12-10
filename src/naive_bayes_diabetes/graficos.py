@@ -7,6 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy import stats
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import (
     average_precision_score,
@@ -271,6 +272,57 @@ def calibracao(y_real, probabilidade, destino: Path) -> Path:
     return _salvar(fig, destino)
 
 
+def normalidade(base: pd.DataFrame, destino: Path) -> Path:
+    _estilo()
+    fig, eixos = plt.subplots(2, 2, figsize=(10.4, 7.2))
+    for linha, feature in enumerate(["glicemia", "pressao_arterial"]):
+        for coluna, classe in enumerate((0, 1)):
+            eixo = eixos[linha, coluna]
+            valores = base.loc[base[ALVO] == classe, feature]
+            stats.probplot(valores, dist="norm", plot=eixo)
+            eixo.set_title(f"{feature} — {'com' if classe == 1 else 'sem'} diabetes")
+            eixo.set_xlabel("quantis teóricos da normal")
+            eixo.set_ylabel("valores observados")
+            eixo.grid(linestyle=":", alpha=0.5)
+    return _salvar(fig, destino)
+
+
+def erros(base: pd.DataFrame, probabilidade, limiar: float, destino: Path) -> Path:
+    _estilo()
+    y = base[ALVO].to_numpy()
+    previsto = (np.asarray(probabilidade) >= limiar).astype(int)
+    condicoes = {
+        "TN": (y == 0) & (previsto == 0),
+        "FP": (y == 0) & (previsto == 1),
+        "FN": (y == 1) & (previsto == 0),
+        "TP": (y == 1) & (previsto == 1),
+    }
+    cores = {"TN": AZUL, "FP": AMARELO, "FN": VERMELHO, "TP": VERDE}
+    rotulos = [f"{nome}\n{int(mascara.sum())}" for nome, mascara in condicoes.items()]
+
+    fig, eixos = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    for eixo, feature, titulo in zip(
+        eixos,
+        ["pressao_arterial", "glicemia"],
+        ["Pressão arterial", "Glicemia"],
+        strict=True,
+    ):
+        dados = [base.loc[mascara, feature] for mascara in condicoes.values()]
+        caixas = eixo.boxplot(
+            dados,
+            tick_labels=rotulos,
+            patch_artist=True,
+            medianprops={"color": "#0f172a", "linewidth": 1.4},
+        )
+        for caixa, nome in zip(caixas["boxes"], condicoes, strict=True):
+            caixa.set_facecolor(cores[nome])
+            caixa.set_alpha(0.65)
+        eixo.set_title(f"{titulo} por resultado no limiar {limiar:.2f}")
+        eixo.set_ylabel(titulo.lower())
+        eixo.grid(axis="y", linestyle=":", alpha=0.5)
+    return _salvar(fig, destino)
+
+
 def gerar_todas(
     base: pd.DataFrame,
     modelo,
@@ -287,6 +339,7 @@ def gerar_todas(
     return {
         "balanceamento": balanceamento(base, pasta / "balanceamento.png"),
         "distribuicoes": distribuicoes(base, pasta / "distribuicoes.png"),
+        "normalidade": normalidade(base, pasta / "normalidade.png"),
         "dispersao": dispersao(base, modelo, limiar_escolhido, pasta / "dispersao.png"),
         "pares": pares_repetidos(base, pasta / "pares_repetidos.png"),
         "curvas": curvas(y_real, probabilidade, pasta / "curvas.png"),
@@ -294,5 +347,6 @@ def gerar_todas(
         "matriz": matriz_confusao(
             y_real, probabilidade, limiar_escolhido, pasta / "matriz_confusao.png"
         ),
+        "erros": erros(base, probabilidade, limiar_escolhido, pasta / "erros.png"),
         "calibracao": calibracao(y_real, probabilidade, pasta / "calibracao.png"),
     }

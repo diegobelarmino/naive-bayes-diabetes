@@ -7,6 +7,7 @@ from naive_bayes_diabetes.perfil import (
     pares_frequentes,
     taxa_por_faixa,
 )
+from naive_bayes_diabetes.perfil import teste_normalidade as normalidade_por_classe
 
 
 class TestBalanceamento:
@@ -79,3 +80,19 @@ class TestParesFrequentes:
         assert len(tabela) == 5
         assert tabela["linhas"].is_monotonic_decreasing
         assert tabela["taxa"].between(0, 1).all()
+
+
+class TestNormalidade:
+    def test_quatro_combinacoes(self, base):
+        tabela = normalidade_por_classe(base)
+
+        assert len(tabela) == 4
+        assert list(tabela.index.names) == ["variavel", "classe"]
+        assert tabela["n"].sum() == len(base) * 2
+
+    def test_rejeita_normalidade_em_todas(self, base):
+        tabela = normalidade_por_classe(base)
+
+        assert tabela["p_valor"].between(0, 1).all()
+        assert (tabela["p_valor"] < 0.05).all()
+        assert (tabela["W"] > 0).all()

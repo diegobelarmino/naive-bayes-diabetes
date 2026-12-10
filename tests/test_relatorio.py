@@ -9,7 +9,7 @@ from naive_bayes_diabetes.relatorio import gerar_relatorio
 @pytest.fixture(scope="session")
 def relatorio(tmp_path_factory):
     pasta = tmp_path_factory.mktemp("relatorio")
-    destino = gerar_relatorio(pasta / "relatorio.md", pasta / "figuras")
+    destino = gerar_relatorio(pasta / "relatorio.md", pasta / "figuras", n_boot=150)
     return destino, destino.read_text(encoding="utf-8")
 
 
@@ -22,8 +22,12 @@ def test_relatorio_tem_as_secoes(relatorio):
         "3. Metodologia",
         "4. Split aleatório vs. agrupado",
         "5. Avaliação",
+        "Incerteza e estabilidade",
+        "A escolha do limiar também precisa ser validada",
         "6. Limiar e custo",
         "7. Calibração e interpretação",
+        "A suposição de normalidade",
+        "Onde o modelo erra",
         "8. Análise final",
         "9. Limitações",
         "11. Como rodar",
@@ -48,6 +52,15 @@ def test_relatorio_discute_repeticoes_e_vazamento(relatorio):
     assert "rótulos conflitantes" in texto
 
 
+def test_relatorio_quantifica_incerteza(relatorio):
+    _, texto = relatorio
+
+    assert "bootstrap agrupado" in texto
+    assert "IC 95%" in texto
+    assert "validação aninhada" in texto
+    assert "limiar fixo" in texto.lower()
+
+
 def test_relatorio_tem_limiar_e_custo(relatorio):
     _, texto = relatorio
 
@@ -56,7 +69,7 @@ def test_relatorio_tem_limiar_e_custo(relatorio):
     assert "R$" in texto
 
 
-def test_relatorio_gera_oito_figuras(relatorio):
+def test_relatorio_gera_dez_figuras(relatorio):
     destino, _ = relatorio
     pngs = {p.name for p in (destino.parent / "figuras").glob("*.png")}
 
@@ -66,15 +79,17 @@ def test_relatorio_gera_oito_figuras(relatorio):
         "curvas.png",
         "dispersao.png",
         "distribuicoes.png",
+        "erros.png",
         "limiar.png",
         "matriz_confusao.png",
+        "normalidade.png",
         "pares_repetidos.png",
     }
     assert (destino.parent / "figuras" / "curvas.png").stat().st_size > 0
 
 
 def test_sem_figuras_nao_cria_pasta(tmp_path):
-    gerar_relatorio(tmp_path / "relatorio.md")
+    gerar_relatorio(tmp_path / "relatorio.md", n_boot=100)
 
     assert not (tmp_path / "figuras").exists()
 

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from .dados import ALVO, FEATURES, pares_de_medicao
 
@@ -72,3 +75,29 @@ def taxa_por_faixa(base: pd.DataFrame, coluna: str, largura: float = 5.0) -> pd.
 def pares_frequentes(base: pd.DataFrame, n: int = 12) -> pd.DataFrame:
     """Medições mais repetidas, com a fração de casos positivos."""
     return pares_de_medicao(base).head(n).reset_index(drop=True)
+
+
+def teste_normalidade(base: pd.DataFrame) -> pd.DataFrame:
+    """Shapiro-Wilk por variável e por classe.
+
+    O GaussianNB assume normalidade *dentro de cada classe*; testar a variável
+    inteira, misturando as classes, não testa essa suposição. O teste é feito
+    com as duas classes separadas.
+    """
+    linhas = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for variavel in FEATURES:
+            for classe in (0, 1):
+                valores = base.loc[base[ALVO] == classe, variavel]
+                estatistica, p_valor = stats.shapiro(valores)
+                linhas.append(
+                    {
+                        "variavel": variavel,
+                        "classe": "com diabetes" if classe == 1 else "sem diabetes",
+                        "n": int(len(valores)),
+                        "W": float(estatistica),
+                        "p_valor": float(p_valor),
+                    }
+                )
+    return pd.DataFrame(linhas).set_index(["variavel", "classe"])

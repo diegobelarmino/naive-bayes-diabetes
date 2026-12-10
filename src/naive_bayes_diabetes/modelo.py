@@ -8,12 +8,14 @@ grupo sendo a própria medição.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold, cross_val_predict
 from sklearn.naive_bayes import GaussianNB
 
-from .avaliacao import metricas
+from .avaliacao import limiar_para_sensibilidade, metricas, metricas_de_predicao
 from .dados import FEATURES, chave_de_grupo
 from .features import matriz, subconjuntos
 
@@ -122,3 +124,116 @@ def parametros_por_classe(modelo: GaussianNB, colunas: list[str] | None = None) 
             }
         )
     return pd.DataFrame(linhas).set_index("variavel")
+
+
+def validacao_repetida(
+    base: pd.DataFrame,
+    limiar: float = 0.5,
+    repeticoes: int = 5,
+    n_folds: int = N_FOLDS,
+) -> pd.DataFrame:
+    """Repete a validação agrupada com partições diferentes.
+
+    Mede a estabilidade do ponto operacional: o limiar é fixo, então a variação
+    de sensibilidade e especificidade é efeito da partição, não do corte.
+    """
+    if repeticoes < 2:
+        raise ValueError("Use pelo menos duas repetições.")
+
+    y = base["diabetes"].to_numpy()
+    linhas = []
+    for semente in range(repeticoes):
+        probabilidade = probabilidades_oof(base, por_grupo=True, n_folds=n_folds, semente=semente)
+        avaliacao = metricas(y, probabilidade, limiar)
+        linhas.append(
+            {
+                "semente": semente,
+                "acuracia": avaliacao["acuracia"],
+                "sensibilidade": avaliacao["sensibilidade"],
+                "especificidade": avaliacao["especificidade"],
+                "precisao": avaliacao["precisao"],
+                "roc_auc": avaliacao["roc_auc"],
+            }
+        )
+    return pd.DataFrame(linhas).set_index("semente")
+
+
+def validacao_aninhada(
+    base: pd.DataFrame,
+    alvo_sensibilidade: float = 0.90,
+    n_folds: int = N_FOLDS,
+    n_folds_internos: int = N_FOLDS,
+    semente: int = SEMENTE,
+) -> dict[str, object]:
+    """Avalia o procedimento completo: escolher o limiar e decidir fora da amostra.
+
+    Na validação aparente, o limiar é escolhido nas mesmas probabilidades em que é
+    avaliado. Aqui, cada fold externo escolhe o limiar com validação interna no
+    treino e só então decide o fold de teste. É a estimativa honesta da política
+    "sensibilidade ≥ alvo" — não do número escolhido a posteriori.
+    """
+    X, y = matriz(base)
+    grupos = chave_de_grupo(base).to_numpy()
+    externo = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=semente)
+    probabilidade = np.full(len(y), np.nan)
+    limiar_por_linha = np.full(len(y), np.nan)
+    limiares = []
+
+    for treino, teste in externo.split(X, y, grupos):
+        interno = StratifiedGroupKFold(
+            n_splits=n_folds_internos, shuffle=True, random_state=semente
+        )
+        prob_interna = cross_val_predict(
+            criar_modelo(),
+            X.iloc[treino],
+            y[treino],
+            groups=grupos[treino],
+            cv=interno,
+            method="predict_proba",
+            n_jobs=1,
+        )[:, 1]
+        limiar = limiar_para_sensibilidade(y[treino], prob_interna, alvo_sensibilidade)["limiar"]
+        modelo = criar_modelo().fit(X.iloc[treino], y[treino])
+        probabilidade[teste] = modelo.predict_proba(X.iloc[teste])[:, 1]
+        limiar_por_linha[teste] = limiar
+        limiares.append(float(limiar))
+
+    previsto = (probabilidade >= limiar_por_linha).astype(int)
+    avaliacao = metricas_de_predicao(y, previsto, probabilidade)
+    avaliacao["limiar_mediano"] = float(np.median(limiares))
+    return {
+        "metricas": avaliacao,
+        "limiares": limiares,
+        "probabilidade": probabilidade,
+    }
+
+
+def erros_por_resultado(
+    base: pd.DataFrame,
+    probabilidade: Sequence[float],
+    limiar: float = 0.5,
+) -> pd.DataFrame:
+    """Perfil clínico de TP, FN, FP e TN no limiar escolhido."""
+    y = base["diabetes"].to_numpy()
+    prob = np.asarray(probabilidade, dtype=float)
+    previsto = (prob >= limiar).astype(int)
+    resultado = np.select(
+        [
+            (y == 1) & (previsto == 1),
+            (y == 1) & (previsto == 0),
+            (y == 0) & (previsto == 1),
+            (y == 0) & (previsto == 0),
+        ],
+        ["TP", "FN", "FP", "TN"],
+        default="?",
+    )
+
+    recorte = base.assign(resultado=resultado)
+    tabela = recorte.groupby("resultado").agg(
+        n=("diabetes", "size"),
+        pressao_mediana=("pressao_arterial", "median"),
+        pressao_minima=("pressao_arterial", "min"),
+        pressao_maxima=("pressao_arterial", "max"),
+        glicemia_mediana=("glicemia", "median"),
+    )
+    return tabela.reindex(["TP", "FN", "FP", "TN"]).dropna(how="all")

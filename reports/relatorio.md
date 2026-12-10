@@ -11,7 +11,7 @@ Desafio da Rocketseat: prever diabetes a partir de glicemia e pressão arterial 
 | Prevalência de diabetes | 50,05% |
 | Modelo | GaussianNB com glicemia e pressão arterial |
 | Validação | 5 folds agrupados pela medição (out-of-fold) |
-| ROC-AUC | 0,981 |
+| ROC-AUC | 0,981 [0,967; 0,989] |
 | PR-AUC | 0,983 |
 | Brier | 0,050 |
 | Limiar clínico | 0,69 (sensibilidade ≥ 90,00%) |
@@ -106,7 +106,15 @@ Com apenas pressão arterial, o split aleatório sobe a precisão para 0,946 —
 | pressão arterial | 0,907 | 0,910 | 0,903 | 0,904 | 0,971 | 0,973 |
 | glicemia + pressão | 0,934 | 0,936 | 0,932 | 0,932 | 0,981 | 0,983 |
 
-A ablação mostra o tamanho real de cada variável: pressão sozinha chega a 0,907 de acurácia; glicemia sozinha fica em 0,676. As duas juntas sobem para 0,934. Glicemia acrescenta pouco, mas acrescenta — e o modelo com as duas é o que faz sentido entregar, desde que a contribuição seja descrita com honestidade.
+A ablação mostra o tamanho real de cada variável: pressão sozinha chega a 0,907 de acurácia; glicemia sozinha fica em 0,676. As duas juntas sobem para 0,934. Glicemia acrescenta pouco — em ordenação, de forma consistente; em acurácia no limiar 0,5, o ganho é inconclusivo. O modelo com as duas é o que faz sentido entregar pela ROC-AUC, desde que essa distinção fique explícita.
+
+
+O bootstrap agrupado separa duas conclusões que costumam ser misturadas:
+
+- **Ordenação:** ΔAUC de 0,010 [0,003; 0,019], p ≈ 0,002. A glicemia melhora a ordenação de forma consistente.
+- **Acurácia no limiar 0,50:** Δ de 2,71% [0,00%; 7,30%], p ≈ 0,058. O intervalo tangencia zero; não há evidência forte de ganho de acurácia.
+
+Como a seleção do modelo foi por ROC-AUC, manter as duas variáveis é defensável. Quem otimiza acurácia a 0,5 pode preferir apenas pressão — e agora tem o número para tomar essa decisão, em vez de aceitar a escolha do Optuna sem discussão.
 
 ## 5. Avaliação
 
@@ -114,6 +122,45 @@ A ablação mostra o tamanho real de cada variável: pressão sozinha chega a 0,
 | --- | --- | --- | --- | --- | --- | --- |
 | 0,50 | 0,936 | 0,932 | 0,932 | 0,934 | 0,934 | 0,981 |
 | 0,69 (clínico) | 0,906 | 0,964 | 0,962 | 0,933 | 0,935 | 0,981 |
+
+### Incerteza e estabilidade
+
+Intervalos de 95% por bootstrap agrupado, reamostrando a medição inteira (1.000 réplicas). A dependência entre linhas repetidas é preservada.
+
+| Métrica | Valor | IC 95% |
+| --- | --- | --- |
+| roc_auc | 0,981 | [0,967; 0,989] |
+| acuracia | 0,935 | [0,902; 0,959] |
+| sensibilidade | 0,906 | [0,847; 0,951] |
+| especificidade | 0,964 | [0,923; 0,989] |
+| precisao | 0,962 | [0,928; 0,988] |
+| brier | 0,050 | [0,035; 0,069] |
+
+A AUC é estável, mas a sensibilidade tem o intervalo mais largo: 84,68% a 95,09%. Com 47 falsos negativos, essa incerteza é esperada e precisa aparecer no relatório. Um número pontual de 90,6% esconde que o próximo conjunto de pacientes pode ficar bem abaixo disso.
+
+
+### A escolha do limiar também precisa ser validada
+
+Na avaliação aparente, o limiar é escolhido nas mesmas previsões em que é medido. A validação aninhada escolhe o limiar com validação interna no treino de cada fold externo e só então mede no fold de teste — uma estimativa honesta da política, não do número escolhido a posteriori.
+
+| Estimativa | Sensibilidade | Especificidade | Acurácia | ROC-AUC |
+| --- | --- | --- | --- | --- |
+| Aparente (limiar único) | 0,906 | 0,964 | 0,935 | 0,981 |
+| Aninhada (limiar por fold) | 0,908 | 0,956 | 0,932 | 0,981 |
+| Limiar fixo, 5 partições (média) | 0,883 | 0,976 | 0,929 | 0,980 |
+
+A validação aninhada confirma o procedimento: sensibilidade de 90,76% com especificidade de 95,57%. Mas os limiares escolhidos em cada fold variam de 0,59 a 0,76 (mediana 0,61). Fixar 0,69 sem recalibrar não transporta a promessa de 90% para outra amostra — é o tipo de detalhe que um único split esconde.
+
+A tabela abaixo repete a validação agrupada com cinco partições diferentes, mantendo o limiar fixo. A variação é efeito da partição, não do corte.
+
+| Partição | Acurácia | Sensibilidade | Especificidade | ROC-AUC |
+| --- | --- | --- | --- | --- |
+| seed 0 | 0,933 | 0,900 | 0,966 | 0,980 |
+| seed 1 | 0,930 | 0,882 | 0,978 | 0,981 |
+| seed 2 | 0,930 | 0,878 | 0,982 | 0,981 |
+| seed 3 | 0,926 | 0,880 | 0,972 | 0,980 |
+| seed 4 | 0,930 | 0,878 | 0,982 | 0,980 |
+| média ± desvio | 0,929 ± 0,003 | 0,883 ± 0,009 | 0,976 ± 0,007 | 0,980 ± 0,000 |
 
 ### Matriz de confusão no limiar clínico
 
@@ -162,11 +209,37 @@ O Brier de 0,050 e o log-loss de 0,171 indicam probabilidades razoavelmente cali
 Esses são os únicos parâmetros do modelo: duas médias e duas variâncias por classe. A pressão separa as classes; a glicemia tem médias quase iguais e variância maior nos positivos. O modelo é auditável, mas também expõe sua limitação: com só duas variáveis, ele não captura história clínica, idade, IMC, HbA1c ou medicação.
 
 
-A glicemia tem assimetria de 0,09 e a pressão de -0,26. O GaussianNB assume normalidade dentro de cada classe; a suposição não é perfeita, mas o algoritmo é robusto o bastante para este recorte. A independência condicional também é uma aproximação — glicemia e pressão têm correlação de -0,16.
+### A suposição de normalidade, testada por classe
+
+O GaussianNB assume normalidade **dentro de cada classe**. Testar a variável inteira, misturando as classes, não testa essa suposição — é o que a resolução de referência faz com a glicemia. Aqui o Shapiro-Wilk é aplicado às duas classes, para as duas variáveis.
+
+| Variável | Classe | n | W | p-valor |
+| --- | --- | --- | --- | --- |
+| glicemia | sem diabetes | 497 | 0,846 | 1,27e-21 |
+| glicemia | com diabetes | 498 | 0,971 | 2,40e-08 |
+| pressao_arterial | sem diabetes | 497 | 0,985 | 4,78e-05 |
+| pressao_arterial | com diabetes | 498 | 0,990 | 2,62e-03 |
+
+Todas as combinações rejeitam a normalidade (p < 0,05), e o Q-Q mostra desvios nas caudas. A assimetria é de 0,09 para glicemia e -0,26 para pressão. Isso não invalida o modelo — a separação é grande —, mas obriga a tratar as probabilidades das pontas com cautela. O teste global da referência não mede a suposição do classificador; o teste por classe mede. A independência condicional também é aproximação: glicemia e pressão têm correlação de -0,16.
+
+
+### Onde o modelo erra
+
+| Resultado | n | Pressão mediana | Faixa de pressão | Glicemia mediana |
+| --- | --- | --- | --- | --- |
+| TP | 451 | 72,0 | 50–88 | 45,0 |
+| FN | 47 | 82,0 | 78–88 | 45,0 |
+| FP | 18 | 77,0 | 73–78 | 45,0 |
+| TN | 479 | 87,0 | 78–100 | 45,0 |
+
+Os 47 falsos negativos têm pressão mediana de 82,0, dentro da faixa dos verdadeiros positivos; os 18 falsos positivos ficam em 77,0. A glicemia mediana é igual em todos os grupos. O erro não vem de falta de calibração: vem da sobreposição real da pressão entre as classes, um teto que nenhum ajuste de hiperparâmetro resolve.
 
 ## 8. Análise final
 
-**O modelo funciona bem neste dataset — e é importante dizer exatamente o que isso significa.** Com validação agrupada, ROC-AUC de 0,981 e, no limiar clínico, sensibilidade de 90,56% e especificidade de 96,38%. Para uma base com duas variáveis, é um resultado forte. Mas a maior parte dele vem de uma variável só: pressão arterial.
+**O modelo funciona bem neste dataset — e é importante dizer exatamente o que isso significa.** Com validação agrupada, ROC-AUC de 0,981 [0,967; 0,989] e, no limiar clínico, sensibilidade de 90,56% [84,68%; 95,09%] e especificidade de 96,38%. Para uma base com duas variáveis, é um resultado forte. Mas a maior parte dele vem de uma variável só: pressão arterial.
+
+
+A amplitude do intervalo da sensibilidade não é um detalhe: com 47 falsos negativos, o próximo conjunto de pacientes pode ficar abaixo dos 90% prometidos. Por isso o projeto reporta incerteza, repete a validação com partições diferentes e mostra onde os erros se concentram — em vez de vender um único número.
 
 
 A glicemia, que seria a variável mais óbvia para diabetes, quase não separa as classes neste recorte (ROC-AUC de 0,706 sozinha). Isso não significa que glicemia seja irrelevante na medicina; significa que, nesta base sintética e pequena, a forma como ela foi gerada não carrega o sinal que carregaria em exames reais. O projeto não pode confundir os dois níveis.
@@ -175,7 +248,7 @@ A glicemia, que seria a variável mais óbvia para diabetes, quase não separa a
 A base tem 995 linhas, mas apenas 150 medições distintas. Há 820 linhas idênticas e 25 pares com rótulos conflitantes. Um split aleatório mistura essas medições entre treino e teste e produz números otimistas; a validação agrupada corrige isso. A resolução de referência usa split aleatório, seleciona apenas pressão com Optuna e relata precisão de 0,95 sem recall, sensibilidade ou validação cruzada. O número é real para o experimento dela, mas não é uma estimativa honesta de generalização.
 
 
-**O que este projeto entrega a mais:** separação explícita entre treino e avaliação por medição, comparação com split aleatório, ablação das duas variáveis, sensibilidade e especificidade, limiar escolhido por política clínica, análise de custo, calibração e discussão das limitações. É a diferença entre um notebook que acerta a base e um projeto que sabe o que o número significa.
+**O que este projeto entrega a mais:** separação explícita entre treino e avaliação por medição, comparação com split aleatório, ablação das duas variáveis com bootstrap pareado, sensibilidade e especificidade, intervalos de confiança, estabilidade entre partições, teste de normalidade por classe, análise dos erros, limiar escolhido por política clínica, custo e calibração. É a diferença entre um notebook que acerta a base e um projeto que sabe o que o número significa.
 
 
 **O que ainda falta para uso real:** validação externa em dados clínicos verdadeiros, variáveis relevantes (HbA1c, glicemia de jejum, idade, IMC, histórico familiar), calibração prospectiva, análise de subgrupos e aprovação regulatória. O modelo é educacional e de triagem; não é diagnóstico.
@@ -200,6 +273,10 @@ A base tem 995 linhas, mas apenas 150 medições distintas. Há 820 linhas idên
 
 ![Glicemia e pressão por classe](distribuicoes.png)
 
+### Q-Q por classe: a suposição de normalidade
+
+![Q-Q por classe: a suposição de normalidade](normalidade.png)
+
 ### Dispersão e fronteira de decisão
 
 ![Dispersão e fronteira de decisão](dispersao.png)
@@ -219,6 +296,10 @@ A base tem 995 linhas, mas apenas 150 medições distintas. Há 820 linhas idên
 ### Matriz de confusão no limiar clínico
 
 ![Matriz de confusão no limiar clínico](matriz_confusao.png)
+
+### Onde o modelo erra: pressão por resultado
+
+![Onde o modelo erra: pressão por resultado](erros.png)
 
 ### Calibração e distribuição das probabilidades
 

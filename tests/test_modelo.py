@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from sklearn.naive_bayes import GaussianNB
 
 from naive_bayes_diabetes.dados import FEATURES
@@ -6,9 +7,12 @@ from naive_bayes_diabetes.modelo import (
     ablacao,
     comparar_splits,
     criar_modelo,
+    erros_por_resultado,
     parametros_por_classe,
     probabilidades_oof,
     treinar_final,
+    validacao_aninhada,
+    validacao_repetida,
 )
 
 
@@ -111,3 +115,48 @@ class TestParametros:
         tabela = parametros_por_classe(treinar_final(base, ["glicemia"]), ["glicemia"])
 
         assert list(tabela.index) == ["glicemia"]
+
+
+class TestValidacaoRepetida:
+    def test_formato(self, base):
+        tabela = validacao_repetida(base, limiar=0.69, repeticoes=3)
+
+        assert len(tabela) == 3
+        assert list(tabela.index) == [0, 1, 2]
+        assert {"acuracia", "sensibilidade", "especificidade", "roc_auc"} <= set(tabela.columns)
+        assert tabela["roc_auc"].min() > 0.97
+
+    def test_poucas_repeticoes(self, base):
+        with pytest.raises(ValueError):
+            validacao_repetida(base, repeticoes=1)
+
+
+class TestValidacaoAninhada:
+    def test_metricas_e_limiares(self, base):
+        resultado = validacao_aninhada(base, alvo_sensibilidade=0.90)
+
+        avaliacao = resultado["metricas"]
+        limiares = resultado["limiares"]
+
+        assert len(limiares) == 5
+        assert all(0 < limiar < 1 for limiar in limiares)
+        assert avaliacao["sensibilidade"] >= 0.90
+        assert avaliacao["especificidade"] > 0.90
+        assert avaliacao["roc_auc"] > 0.97
+        assert avaliacao["tn"] + avaliacao["fp"] + avaliacao["fn"] + avaliacao["tp"] == len(base)
+
+
+class TestErrosPorResultado:
+    def test_todos_os_resultados(self, base, probabilidade):
+        tabela = erros_por_resultado(base, probabilidade, 0.69)
+
+        assert list(tabela.index) == ["TP", "FN", "FP", "TN"]
+        assert tabela["n"].sum() == len(base)
+        assert (tabela["pressao_minima"] <= tabela["pressao_mediana"]).all()
+        assert (tabela["pressao_mediana"] <= tabela["pressao_maxima"]).all()
+
+    def test_falsos_negativos_tem_pressao_alta(self, base, probabilidade):
+        tabela = erros_por_resultado(base, probabilidade, 0.69)
+
+        assert tabela.loc["FN", "pressao_mediana"] > tabela.loc["TP", "pressao_mediana"]
+        assert tabela.loc["FN", "glicemia_mediana"] == tabela.loc["TP", "glicemia_mediana"]

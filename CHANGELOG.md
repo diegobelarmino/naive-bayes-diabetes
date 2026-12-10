@@ -21,13 +21,18 @@ projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Avaliação com sensibilidade, especificidade, precisão, F1, acurácia, ROC-AUC,
   PR-AUC, Brier e log-loss.
 - Limiar clínico de 90% de sensibilidade, maximizando especificidade.
+- Bootstrap agrupado para intervalos de confiança e comparação pareada entre
+  conjuntos de features (ΔAUC e Δacurácia).
+- Validação repetida e validação aninhada da escolha do limiar.
+- Teste de normalidade por classe (Shapiro-Wilk) e Q-Q para as duas variáveis.
+- Análise dos erros: perfil de TP, FN, FP e TN por pressão e glicemia.
 - Análise de custo com custos explícitos (FN R$ 1.000, FP R$ 50).
 - Curva de calibração e parâmetros por classe.
-- Relatório em Markdown com análise final crítica e oito figuras.
+- Relatório em Markdown com análise final crítica e dez figuras.
 - CLI `diabetes resumo | relatorio | prever | treinar` e persistência com model
   card.
-- Notebook executável validado pela CI.
-- 71 testes e CI em Python 3.10–3.13.
+- Notebook executável com 24 células, validado pela CI.
+- 87 testes e CI em Python 3.10–3.13.
 
 [Não lançado]: https://github.com/diegobelarmino/naive-bayes-diabetes/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/diegobelarmino/naive-bayes-diabetes/releases/tag/v0.1.0

@@ -20,15 +20,19 @@ from .dados import (
     taxa_de_diabetes,
     validar,
 )
+from .estatistica import bootstrap_diferenca, bootstrap_intervalos
 from .features import matriz as matriz_de_features
 from .features import subconjuntos
 from .modelo import (
     ablacao,
     comparar_splits,
     criar_modelo,
+    erros_por_resultado,
     parametros_por_classe,
     probabilidades_oof,
     treinar_final,
+    validacao_aninhada,
+    validacao_repetida,
 )
 from .perfil import (
     balanceamento,
@@ -36,6 +40,7 @@ from .perfil import (
     descritivas_por_classe,
     pares_frequentes,
     taxa_por_faixa,
+    teste_normalidade,
 )
 from .persistencia import carregar_modelo, salvar_modelo
 from .relatorio import gerar_relatorio
@@ -50,6 +55,8 @@ __all__ = [
     "FEATURES",
     "ablacao",
     "balanceamento",
+    "bootstrap_diferenca",
+    "bootstrap_intervalos",
     "carregar",
     "carregar_modelo",
     "chave_de_grupo",
@@ -57,6 +64,7 @@ __all__ = [
     "correlacoes",
     "criar_modelo",
     "descritivas_por_classe",
+    "erros_por_resultado",
     "gerar_relatorio",
     "limiar_para_sensibilidade",
     "matriz",
@@ -73,6 +81,9 @@ __all__ = [
     "tabela_limiares",
     "taxa_de_diabetes",
     "taxa_por_faixa",
+    "teste_normalidade",
     "treinar_final",
+    "validacao_aninhada",
+    "validacao_repetida",
     "validar",
 ]
