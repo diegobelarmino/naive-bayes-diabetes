@@ -21,9 +21,9 @@ projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 ### Alterado
 
 - `scikit-learn` fixado em 1.9.1 para os números do relatório serem
-  reproduzíveis; Python mínimo passou a 3.11 (3.10 está fora de suporte).
+  reproduzíveis; Python mínimo passou a 3.12 e a CI cobre 3.12–3.13.
 - Relatório com dez figuras e notebook com 24 células.
-- 92 testes e CI em Python 3.11–3.13.
+- 92 testes e CI em Python 3.12–3.13.
 
 ## [0.1.0] - 2026-12-10
 

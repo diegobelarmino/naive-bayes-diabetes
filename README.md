@@ -1,7 +1,7 @@
 # Classificação de diabetes com Naive Bayes
 
 [![CI](https://github.com/diegobelarmino/naive-bayes-diabetes/actions/workflows/ci.yml/badge.svg)](https://github.com/diegobelarmino/naive-bayes-diabetes/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.9.1-orange.svg)](https://scikit-learn.org/)
 
@@ -175,7 +175,8 @@ data/             dataset oficial versionado
 - **Sem padronização** — GaussianNB estima média e variância; escala não altera a
   decisão.
 - **Versões fixadas** — `scikit-learn==1.9.1` para que os números do relatório
-  sejam reproduzíveis. Python 3.10 saiu do suporte em outubro de 2026.
+  sejam reproduzíveis. A matriz de CI cobre Python 3.12 e 3.13; 3.10 saiu do
+  suporte em outubro de 2026.
 
 ## Limitações
 
