@@ -7,7 +7,7 @@ name = "naive-bayes-diabetes"
 version = "0.1.0"
 description = "Classificação de diabetes com Naive Bayes, validação agrupada e limiar por sensibilidade"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Diego Belarmino" }]
 dependencies = [
